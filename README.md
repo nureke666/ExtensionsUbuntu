@@ -1,13 +1,14 @@
 # ExtensionsUbuntu: свои расширения GNOME Shell
 
 Мои расширения для рабочего ноутбука: Ubuntu 24.04, GNOME Shell 46, Wayland.
-На ноутбуке ещё стоят dash-to-panel (панель сверху) и Blur My Shell.
+На ноутбуке ещё стоит dash-to-panel (панель сверху); Blur My Shell заменён на overview-wallpaper.
 У каждого расширения своя папка, свой `install.sh` и свой подробный README.
 
 | Расширение | Что делает | Клавиши |
 |---|---|---|
 | [auto-tiling](auto-tiling/README.md) | авто-тайлинг в стиле i3: новое окно делит экран, отступы между окнами, рамка вокруг окна в фокусе, работает с несколькими мониторами; окно не утаскивает на свой стол | Super+стрелки и др. |
 | [dropdown-terminal](dropdown-terminal/README.md) | терминал без рамки, выезжает сверху экрана и уезжает той же клавишей; внутри tmux или обычная оболочка | Super+Enter |
+| [overview-wallpaper](overview-wallpaper/README.md) | в обзоре размытые обои вместо серого фона; лёгкая замена Blur my Shell | — |
 | [notification-island](notification-island/README.md) | уведомления «пилюлей» по центру верхней панели, как Dynamic Island | — |
 | [screenshot-paste](screenshot-paste/README.md) | скриншот экрана, вставка в чат и Enter одной клавишей | Alt+M |
 
@@ -16,7 +17,7 @@
 Нужны Ubuntu 24.04 и GNOME 46 на Wayland. Проверить: `gnome-shell --version`.
 
 ```bash
-cd auto-tiling && ./install.sh            # или dropdown-terminal, notification-island, screenshot-paste
+cd auto-tiling && ./install.sh            # или dropdown-terminal, notification-island, overview-wallpaper, screenshot-paste
 ```
 
 Скрипт копирует расширение в `~/.local/share/gnome-shell/extensions/` и включает его.
@@ -45,7 +46,7 @@ rm -rf ~/.local/share/gnome-shell/extensions/<uuid>          # удалить с
 ```
 
 `<uuid>` — имя папки расширения: `auto-tiling@nurik.local`, `dropdown-terminal@nurik.local`,
-`notification-island@nurik.local`, `screenshot-paste@nurik.local`.
+`notification-island@nurik.local`, `overview-wallpaper@nurik.local`, `screenshot-paste@nurik.local`.
 
 ## Проверка без выхода из системы
 
@@ -57,6 +58,7 @@ rm -rf ~/.local/share/gnome-shell/extensions/<uuid>          # удалить с
 | auto-tiling | `node --test auto-tiling/tests/*.test.js` и `./auto-tiling/tests/e2e.sh` (два монитора, клавиши, окна) |
 | dropdown-terminal | `./dropdown-terminal/tests/e2e.sh` (два монитора, Super+Enter, tmux и обычная оболочка) |
 | screenshot-paste | `./screenshot-paste/tests/e2e.sh` (Alt+M на русской раскладке → вставка и Enter) |
+| overview-wallpaper | `./overview-wallpaper/tests/e2e.sh` (цвет фона обзора, смена обоев, выключение и включение) |
 | notification-island | автотестов нет; вложенная сессия и `notify-send`, см. его README |
 
 Тест печатает `OK` или `FAIL` и возвращает код 0 или 1. Ошибки расширения в
@@ -83,6 +85,10 @@ ExtensionsUbuntu/
 │   ├── README.md, install.sh
 │   ├── notification-banner/         стиль для чужого Notification Banner (необязательно)
 │   └── notification-island@nurik.local/
+├── overview-wallpaper/
+│   ├── README.md, install.sh
+│   ├── tests/                       e2e
+│   └── overview-wallpaper@nurik.local/
 └── screenshot-paste/
     ├── README.md, install.sh
     ├── tests/                       e2e и тестовое окно
