@@ -1,0 +1,7 @@
+{
+  "uuid": "overview-wallpaper@nurik.local",
+  "name": "Overview Wallpaper",
+  "description": "Shows the desktop wallpaper, blurred and darkened, behind the overview instead of the plain gray. A light stand-in for the overview part of Blur my Shell.",
+  "shell-version": ["46"],
+  "version": 1
+}
