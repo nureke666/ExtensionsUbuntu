@@ -7,10 +7,22 @@
       <default><![CDATA[['<Alt>m']]]></default>
       <summary>Take a screenshot, paste it and press Enter</summary>
     </key>
+    <key name="gemini-screenshot" type="as">
+      <default><![CDATA[['<Alt>a']]]></default>
+      <summary>Send the left half of the monitor to Gemini in Chrome with the question</summary>
+    </key>
+    <key name="gemini-text" type="s">
+      <default>'можно ответ или ответы кратко'</default>
+      <summary>The question that goes with the screenshot</summary>
+    </key>
+    <key name="gemini-send" type="b">
+      <default>true</default>
+      <summary>Press Enter after the question</summary>
+    </key>
     <key name="enter-delay" type="u">
       <default>500</default>
       <range min="0" max="10000"/>
-      <summary>Pause between Ctrl+V and Enter (ms)</summary>
+      <summary>Pause between the paste and Enter (ms)</summary>
       <description>Time the app needs to take the image before Enter is pressed.</description>
     </key>
   </schema>
