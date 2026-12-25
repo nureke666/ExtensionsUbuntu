@@ -2,9 +2,10 @@
 # End-to-end check in a headless GNOME Shell (nothing shows on screen, the real
 # session is not touched): opens tests/target.py, presses Alt+M with a virtual
 # keyboard and checks that the window got an image paste and then Enter.
-# Then Alt+A: without a Claude Code window nothing is typed anywhere; with one
-# (tests/claude.py, not focused) it gets the path of the left half, the question
-# and Enter. The Russian layout is active, Alt is released 300 ms after the key.
+# Then Alt+A: without a Gemini window nothing is typed anywhere; with one
+# (tests/gemini.py in a real Chrome, in the background, its address bar focused)
+# it gets the question, the left half and Enter. The Russian layout is active,
+# Alt is released 300 ms after the key.
 set -uo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -29,23 +30,23 @@ EOF
 
 mkdir -m 700 "$T/run"
 export XDG_CONFIG_HOME="$T/config" XDG_DATA_HOME="$T/data" XDG_RUNTIME_DIR="$T/run" HERE="$here" T
-export CLAUDE_LOG="$T/claude.log"
 dbus-run-session -- bash -c '
 eval_js() {
     gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell \
         --method org.gnome.Shell.Eval "$1" 2>/dev/null
 }
-# Presses Alt+<evdev code>.
-press_alt() {
+# Presses a modifier and a key (evdev codes), lets the modifier go after 300 ms.
+press() {
     eval_js "
 const C = imports.gi.Clutter, G = imports.gi.GLib;
 const kb = globalThis._spTestKb ??= C.get_default_backend().get_default_seat().create_virtual_device(C.InputDeviceType.KEYBOARD_DEVICE);
 const key = (code, state) => kb.notify_key(G.get_monotonic_time(), code, state);
-key(56, C.KeyState.PRESSED); key($1, C.KeyState.PRESSED); key($1, C.KeyState.RELEASED);
-G.timeout_add(0, 300, () => { key(56, C.KeyState.RELEASED); return false; }); true"
+key($1, C.KeyState.PRESSED); key($2, C.KeyState.PRESSED); key($2, C.KeyState.RELEASED);
+G.timeout_add(0, 300, () => { key($1, C.KeyState.RELEASED); return false; }); true"
 }
+press_alt() { press 56 "$1"; }
 focus() {
-    eval_js "Main.overview.hide(); const w = global.display.list_all_windows().find(w => w.title === \"$1\"); Main.activateWindow(w); w.title"
+    eval_js "Main.overview.hide(); const w = global.display.list_all_windows().find(w => w.title.startsWith(\"$1\")); Main.activateWindow(w); w.title"
     sleep 1
 }
 gsettings set org.gnome.shell enabled-extensions "[\"screenshot-paste@nurik.local\", \"unsafe-mode@test.local\"]"
@@ -67,43 +68,45 @@ focus "paste target"
 press_alt 50
 sleep 3
 
-echo "--- Alt+A without Claude Code"
+echo "--- Alt+A without Gemini"
 before=$(wc -l < "$T/target.log")
 press_alt 30
 sleep 2
-tail -n "+$((before + 1))" "$T/target.log" > "$T/no-claude.log"
+tail -n "+$((before + 1))" "$T/target.log" > "$T/no-gemini.log"
 
-echo "--- Alt+A with Claude Code"
-WAYLAND_DISPLAY=sp-test GDK_BACKEND=wayland DISPLAY= python3 "$HERE/tests/claude.py" &
-claude=$!
-for _ in $(seq 20); do grep -qs ready "$CLAUDE_LOG" && break; sleep 0.5; done
+echo "--- Alt+A with Gemini"
+WAYLAND_DISPLAY=sp-test DISPLAY= python3 "$HERE/tests/gemini.py" "$T/chrome" \
+    > "$T/gemini.log" 2> "$T/chrome.log" &
+gemini=$!
+for _ in $(seq 40); do grep -q ready "$T/gemini.log" && break; sleep 0.5; done
+focus "Google Gemini"
+press 29 38   # Ctrl+L: the address bar
+sleep 0.5
 focus "paste target"
 press_alt 30
-sleep 3
-size=$(python3 -c "import struct, sys; print(*struct.unpack(\">II\", open(sys.argv[1], \"rb\").read(24)[16:]))" \
-    "$T/run/claude-screenshot.png")
-area=$(eval_js "const a = Main.layoutManager.getWorkAreaForMonitor(0); [a.width / 2, a.height].join(\" \")")
-[ -n "${KEEP_SHOT:-}" ] && cp "$T/run/claude-screenshot.png" "$KEEP_SHOT"
+for _ in $(seq 12); do grep -q enter "$T/gemini.log" && break; sleep 0.5; done
+area=$(eval_js "const a = Main.layoutManager.getWorkAreaForMonitor(0); a.width / 2 + \"x\" + a.height" | grep -oE "[0-9]+x[0-9]+")
 
 eval_js "Main.extensionManager.disableExtension(\"screenshot-paste@nurik.local\")" >/dev/null
 sleep 0.5
 
 echo "--- target window:"; cat "$T/target.log"
-echo "--- target window after Alt+A without Claude Code:"; cat "$T/no-claude.log"
-echo "--- Claude Code:"; cat "$CLAUDE_LOG"; echo "screenshot $size, half of the work area $area"
-echo "--- shell errors:"; grep -iE "JS ERROR|Screenshot Paste|keybinding .(paste|claude)-screenshot" "$T/shell.log"
-kill %2 $claude $shell 2>/dev/null; wait 2>/dev/null
+echo "--- target window after Alt+A without Gemini:"; cat "$T/no-gemini.log"
+echo "--- Gemini (half of the work area is $area):"; cat "$T/gemini.log"
+echo "--- shell errors:"; grep -iE "JS ERROR|Screenshot Paste|keybinding .(paste|gemini)-screenshot" "$T/shell.log"
+kill %2 $gemini 2>/dev/null; wait $gemini 2>/dev/null
+kill $shell 2>/dev/null; wait 2>/dev/null
 
 grep -qE "^paste [0-9]+x[0-9]+$" "$T/target.log" &&
     sed -n "/^paste /,\$p" "$T/target.log" | grep -qx enter &&
-    ! grep -qE "^(paste|enter)" "$T/no-claude.log" &&
-    [ "$(cat "$CLAUDE_LOG")" = "ready
-<paste>$T/run/claude-screenshot.png</paste>
-<paste>можно ответ или ответы кратко</paste>
-<enter>" ] &&
-    [ "$area" = "(true, \"\\\"$size\\\"\")" -o "$area" = "(true, '"'"'\"$size\"'"'"')" ] &&
-    ! grep -qE "JS ERROR|keybinding .(paste|claude)-screenshot" "$T/shell.log"
+    ! grep -qE "^(paste|enter)" "$T/no-gemini.log" &&
+    [ "$(cat "$T/gemini.log")" = "ready
+prompt focused
+paste text можно ответ или ответы кратко
+paste image $area
+enter" ] &&
+    ! grep -qE "JS ERROR|keybinding .(paste|gemini)-screenshot" "$T/shell.log"
 ' 2>"$T/session.log"
 status=$?
-[ $status -eq 0 ] && echo "OK: Alt+M pastes and presses Enter, Alt+A asks Claude Code" || echo "FAIL"
+[ $status -eq 0 ] && echo "OK: Alt+M pastes and presses Enter, Alt+A asks Gemini" || echo "FAIL"
 exit $status

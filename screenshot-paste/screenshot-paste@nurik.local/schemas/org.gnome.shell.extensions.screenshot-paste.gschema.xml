@@ -7,15 +7,15 @@
       <default><![CDATA[['<Alt>m']]]></default>
       <summary>Take a screenshot, paste it and press Enter</summary>
     </key>
-    <key name="claude-screenshot" type="as">
+    <key name="gemini-screenshot" type="as">
       <default><![CDATA[['<Alt>a']]]></default>
-      <summary>Send the left half of the monitor to Claude Code with the question</summary>
+      <summary>Send the left half of the monitor to Gemini in Chrome with the question</summary>
     </key>
-    <key name="claude-text" type="s">
+    <key name="gemini-text" type="s">
       <default>'можно ответ или ответы кратко'</default>
       <summary>The question that goes with the screenshot</summary>
     </key>
-    <key name="claude-send" type="b">
+    <key name="gemini-send" type="b">
       <default>true</default>
       <summary>Press Enter after the question</summary>
     </key>

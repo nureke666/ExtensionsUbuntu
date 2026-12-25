@@ -1,7 +1,7 @@
 // Alt+M: takes a screenshot of the whole screen, puts it in the clipboard,
 // presses Ctrl+V in the focused field and then Enter.
 // Alt+A: takes the left half of the monitor under the pointer and sends it to
-// Claude Code in a terminal together with a ready-made question.
+// the Gemini chat open in Chrome together with a ready-made question.
 
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
@@ -17,11 +17,12 @@ Gio._promisify(Shell.Screenshot.prototype, 'screenshot_area');
 
 // evdev key codes (linux/input-event-codes.h). Codes, not keyvals: Ctrl+V
 // then works the same with the Russian layout active.
+const KEY_ESC = 1;
 const KEY_ENTER = 28;
 const KEY_LEFTCTRL = 29;
 const KEY_LEFTSHIFT = 42;
 const KEY_V = 47;
-const KEY_INSERT = 110;
+const KEY_F6 = 64;
 
 // Physically held modifiers would mix into our keys (Alt+Ctrl+V), so we wait
 // until the user lets go of the shortcut. NumLock/CapsLock do not count.
@@ -33,12 +34,13 @@ const HELD_MODIFIERS = Clutter.ModifierType.SHIFT_MASK |
 const POLL_MS = 20;
 const RELEASE_TIMEOUT_MS = 3000;
 const FOCUS_TIMEOUT_MS = 1000;
-// Time the terminal needs to read the selection before we put the next one there.
-const PASTE_MS = 200;
+// Time Chrome needs to move the focus, or to read the clipboard before we put
+// the next thing there.
+const STEP_MS = 200;
 
-// Claude Code starts the terminal title with a star, or with a braille spinner
-// while it works. A plain shell has neither and never gets our keys.
-const CLAUDE_TITLE = /^[✳✶✻✽✢\u2800-\u28ff] /u;
+// A Chrome window with Gemini in the open tab: "Google Gemini - Google Chrome",
+// in a chat with its name in front.
+const GEMINI_TITLE = /(^| - )Google Gemini - Google Chrome$/;
 
 export default class ScreenshotPasteExtension extends Extension {
     enable() {
@@ -48,12 +50,12 @@ export default class ScreenshotPasteExtension extends Extension {
         this._keyboard = Clutter.get_default_backend().get_default_seat()
             .create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
         this._addKey('paste-screenshot', () => this._pasteScreen());
-        this._addKey('claude-screenshot', () => this._sendToClaude());
+        this._addKey('gemini-screenshot', () => this._sendToGemini());
     }
 
     disable() {
         Main.wm.removeKeybinding('paste-screenshot');
-        Main.wm.removeKeybinding('claude-screenshot');
+        Main.wm.removeKeybinding('gemini-screenshot');
         for (const id of this._timeouts)
             GLib.source_remove(id);
         this._timeouts = null;
@@ -103,17 +105,16 @@ export default class ScreenshotPasteExtension extends Extension {
         this._tap(KEY_ENTER);
     }
 
-    async _sendToClaude() {
+    async _sendToGemini() {
         const keyboard = this._keyboard;
-        const window = this._claudeWindow();
+        const window = this._geminiWindow();
         if (!window) {
-            Main.notify('Screenshot Paste', 'Не нашёл окно терминала с Claude Code');
+            Main.notify('Screenshot Paste', 'Не нашёл окно Chrome с открытой вкладкой Gemini');
             return;
         }
 
         const area = Main.layoutManager.getWorkAreaForMonitor(global.display.get_current_monitor());
-        const file = Gio.File.new_for_path(`${GLib.get_user_runtime_dir()}/claude-screenshot.png`);
-        const stream = file.replace(null, false, Gio.FileCreateFlags.PRIVATE, null);
+        const stream = Gio.MemoryOutputStream.new_resizable();
         await new Shell.Screenshot().screenshot_area(
             area.x, area.y, Math.floor(area.width / 2), area.height, stream);
         stream.close(null);
@@ -126,45 +127,54 @@ export default class ScreenshotPasteExtension extends Extension {
         if (this._keyboard !== keyboard)
             return;
         if (!ready) {
-            console.warn('Screenshot Paste: shortcut held too long or Claude Code did not get the focus');
+            console.warn('Screenshot Paste: shortcut held too long or Gemini did not get the focus');
             return;
         }
 
-        // Claude Code attaches an image when its path is pasted on its own, so
-        // the question goes as a second paste. The keys go to the focused
-        // window: stop if that is no longer Claude Code.
+        const clipboard = St.Clipboard.get_default();
+        const text = this._settings.get_string('gemini-text');
+        const steps = [
+            // Chrome: from the address bar to the page. There Shift+Esc would
+            // open the task manager of Chrome.
+            () => this._tap(KEY_LEFTCTRL, KEY_F6),
+            // Gemini: to the prompt box.
+            () => this._tap(KEY_LEFTSHIFT, KEY_ESC),
+            () => {
+                if (!text)
+                    return;
+                clipboard.set_text(St.ClipboardType.CLIPBOARD, text);
+                this._tap(KEY_LEFTCTRL, KEY_V);
+            },
+            () => {
+                clipboard.set_content(St.ClipboardType.CLIPBOARD, 'image/png', stream.steal_as_bytes());
+                this._tap(KEY_LEFTCTRL, KEY_V);
+            },
+        ];
+        // The keys go to the focused window: stop if that is no longer Gemini.
         const stillThere = () => this._keyboard === keyboard && global.display.focus_window === window;
-        for (const text of [file.get_path(), this._settings.get_string('claude-text')]) {
-            if (!text)
-                continue;
-            this._pasteText(text);
-            await this._sleep(PASTE_MS);
+        for (const step of steps) {
+            step();
+            await this._sleep(STEP_MS);
             if (!stillThere())
                 return;
         }
-        if (!this._settings.get_boolean('claude-send'))
+        if (!this._settings.get_boolean('gemini-send'))
             return;
+        // No need to wait for the upload: Gemini sends when it is done.
         await this._sleep(this._settings.get_uint('enter-delay'));
         if (stillThere())
             this._tap(KEY_ENTER);
     }
 
-    // The focused window if Claude Code runs in it, else the one used last:
+    // The focused window if Gemini is open in it, else the one used last:
     // on this workspace first, then on any.
-    _claudeWindow() {
+    _geminiWindow() {
         const workspace = global.workspace_manager.get_active_workspace();
         return [
             global.display.focus_window,
             ...global.display.get_tab_list(Meta.TabList.NORMAL, workspace),
             ...global.display.get_tab_list(Meta.TabList.NORMAL, null),
-        ].find(window => CLAUDE_TITLE.test(window?.title ?? ''));
-    }
-
-    // Terminals paste the primary selection on Shift+Insert, so what the user
-    // has in the clipboard stays there.
-    _pasteText(text) {
-        St.Clipboard.get_default().set_text(St.ClipboardType.PRIMARY, text);
-        this._tap(KEY_LEFTSHIFT, KEY_INSERT);
+        ].find(window => GEMINI_TITLE.test(window?.title ?? ''));
     }
 
     _modifiersReleased() {

@@ -1,8 +1,8 @@
 {
   "uuid": "screenshot-paste@nurik.local",
   "name": "Screenshot Paste",
-  "description": "Alt+M: screenshot of the whole screen, pasted into the focused field and sent with Enter. Alt+A: the left half of the screen goes to Claude Code with a question.",
+  "description": "Alt+M: screenshot of the whole screen, pasted into the focused field and sent with Enter. Alt+A: the left half of the screen goes to Gemini in Chrome with a question.",
   "shell-version": ["46"],
   "settings-schema": "org.gnome.shell.extensions.screenshot-paste",
-  "version": 2
+  "version": 3
 }

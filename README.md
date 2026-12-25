@@ -9,7 +9,7 @@
 | [auto-tiling](auto-tiling/README.md) | авто-тайлинг в стиле i3: новое окно делит экран, отступы между окнами, рамка вокруг окна в фокусе, работает с несколькими мониторами; окно не утаскивает на свой стол | Super+стрелки и др. |
 | [dropdown-terminal](dropdown-terminal/README.md) | терминал без рамки, выезжает сверху экрана и уезжает той же клавишей; внутри tmux или обычная оболочка | Super+Enter |
 | [notification-island](notification-island/README.md) | уведомления «пилюлей» по центру верхней панели, как Dynamic Island | — |
-| [screenshot-paste](screenshot-paste/README.md) | скриншот экрана, вставка в чат и Enter одной клавишей; левая половина экрана с вопросом — сразу в Claude Code | Alt+M, Alt+A |
+| [screenshot-paste](screenshot-paste/README.md) | скриншот экрана, вставка в чат и Enter одной клавишей; левая половина экрана с вопросом — сразу в Gemini | Alt+M, Alt+A |
 
 ## Установка
 
